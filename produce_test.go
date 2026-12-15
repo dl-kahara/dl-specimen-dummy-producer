@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
@@ -13,14 +14,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 func init() {
-	log.Logger = log.Output(io.Discard)
-	zerolog.SetGlobalLevel(DefaultLogLevel)
+	slog.SetDefault(slog.New(slog.DiscardHandler))
 }
 
 // newConsumer starts a server that behaves like the dummy consumer, and counts
@@ -162,7 +159,7 @@ func TestConfig(t *testing.T) {
 	t.Setenv("LOG_LEVEL", "debug")
 	t.Setenv("ENABLE_PPROF", "true")
 	c := NewConfig()
-	if c.PrimeBits != 2048 || c.Workers != 4 || c.RequestTimeout != 3*time.Second || c.LogLevel != zerolog.DebugLevel || !c.EnablePprof {
+	if c.PrimeBits != 2048 || c.Workers != 4 || c.RequestTimeout != 3*time.Second || c.LogLevel != slog.LevelDebug || !c.EnablePprof {
 		t.Errorf("config = %+v", c)
 	}
 

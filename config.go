@@ -1,12 +1,10 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"strconv"
 	"time"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 const (
@@ -15,7 +13,7 @@ const (
 	DefaultMetricsAddress = ":9108"
 	DefaultWorkers        = 1
 	DefaultRequestTimeout = time.Second
-	DefaultLogLevel       = zerolog.InfoLevel
+	DefaultLogLevel       = slog.LevelInfo
 )
 
 type Config struct {
@@ -24,7 +22,7 @@ type Config struct {
 	MetricsAddress string
 	Workers        int
 	RequestTimeout time.Duration
-	LogLevel       zerolog.Level
+	LogLevel       slog.Level
 	EnablePprof    bool
 }
 
@@ -43,7 +41,7 @@ func NewConfig() *Config {
 		if bits, err := strconv.Atoi(primeBits); err == nil && bits >= 2 {
 			config.PrimeBits = bits
 		} else {
-			log.Warn().Str("PRIMEBITS", primeBits).Msg("Invalid prime size, using default")
+			slog.Warn("Invalid prime size, using default", "PRIMEBITS", primeBits)
 		}
 	}
 
@@ -59,7 +57,7 @@ func NewConfig() *Config {
 		if n, err := strconv.Atoi(workers); err == nil && n > 0 {
 			config.Workers = n
 		} else {
-			log.Warn().Str("WORKERS", workers).Msg("Invalid number of workers, using default")
+			slog.Warn("Invalid number of workers, using default", "WORKERS", workers)
 		}
 	}
 
@@ -67,15 +65,17 @@ func NewConfig() *Config {
 		if d, err := time.ParseDuration(requestTimeout); err == nil && d > 0 {
 			config.RequestTimeout = d
 		} else {
-			log.Warn().Str("REQUEST_TIMEOUT", requestTimeout).Msg("Invalid request timeout, using default")
+			slog.Warn("Invalid request timeout, using default", "REQUEST_TIMEOUT", requestTimeout)
 		}
 	}
 
-	if logLevel := os.Getenv("LOG_LEVEL"); logLevel != "" {
-		if level, err := zerolog.ParseLevel(logLevel); err == nil {
+	if levelName := os.Getenv("LOG_LEVEL"); levelName != "" {
+		// Accepts debug, info, warn and error, in any case.
+		var level slog.Level
+		if err := level.UnmarshalText([]byte(levelName)); err == nil {
 			config.LogLevel = level
 		} else {
-			log.Warn().Err(err).Str("LOG_LEVEL", logLevel).Msg("Invalid log level, using default")
+			slog.Warn("Invalid log level, using default", "LOG_LEVEL", levelName, "error", err)
 		}
 	}
 

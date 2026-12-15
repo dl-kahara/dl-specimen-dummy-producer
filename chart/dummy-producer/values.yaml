@@ -85,7 +85,7 @@ resources:
 # below resources.limits.memory; set to "" to disable.
 goMemLimit: 57MiB
 
-# Log level: trace, debug, info, warn, error. Debug logs every payload.
+# Log level: debug, info, warn, error. Debug logs every payload.
 logLevel: info
 
 # Expose /debug/pprof/ on the metrics port.

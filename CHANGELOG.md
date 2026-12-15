@@ -17,7 +17,7 @@ request path itself is unchanged at about 130 µs, mostly loopback HTTP, and all
 
 - `WORKERS` environment variable (default 1): the number of concurrent request loops.
 - `REQUEST_TIMEOUT` environment variable (default `1s`, as before).
-- `LOG_LEVEL` environment variable (default `info`).
+- `LOG_LEVEL` environment variable (default `info`): `debug`, `info`, `warn` or `error`.
 - `ENABLE_PPROF` environment variable, exposing `/debug/pprof/` on `METRICS_ADDRESS`.
 - `/healthz` endpoint on `METRICS_ADDRESS`, for liveness and readiness probes.
 - Read, write and idle timeouts on the metrics server.
@@ -30,6 +30,11 @@ request path itself is unchanged at about 130 µs, mostly loopback HTTP, and all
 
 - Go 1.27 (from 1.22), in `go.mod`, CI and the Docker build. Since Go 1.25 the runtime sizes `GOMAXPROCS` from
   the container's CPU limit.
+- **Logging uses the standard library's `log/slog` instead of zerolog**, which is no longer a dependency. Logs are
+  still JSON lines on standard error with nanosecond RFC 3339 timestamps, but the message key is `msg` instead of
+  `message`, levels are upper case (`INFO`), errors are under `error`, and fatal errors are logged at `ERROR`
+  before the program exits with status 1. `LOG_LEVEL` no longer accepts zerolog's `trace`, `fatal`, `panic` or
+  `disabled`.
 - **Payloads are no longer logged by default**: the effective log level was `debug`, which logged every payload
   and response; it is now `info`. Set `LOG_LEVEL=debug` to log them.
 - Payloads are written straight into a reused buffer instead of through `json.Marshal`; the bytes are identical.

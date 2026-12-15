@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-
-	"github.com/rs/zerolog/log"
 )
 
 // At most this much of an unexpected response body is read, so that a
@@ -49,7 +50,7 @@ func (p *Producer) Run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			log.Fatal().Err(err).Msg("Failed to produce, giving up")
+			fatal("Failed to produce, giving up", "error", err)
 		}
 	}
 }
@@ -67,7 +68,11 @@ func (p *Producer) ProduceOne(ctx context.Context, buf []byte) ([]byte, error) {
 // Post sends payload to the consumer and checks that the response body is its
 // raw SHA256 checksum.
 func (p *Producer) Post(ctx context.Context, payload []byte) error {
-	log.Debug().RawJSON("payload", payload).Msg("POSTing payload")
+	// Checked up front, so that the attributes are not built when unused.
+	debug := slog.Default().Enabled(ctx, slog.LevelDebug)
+	if debug {
+		slog.DebugContext(ctx, "POSTing payload", "payload", json.RawMessage(payload))
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.consumer, bytes.NewReader(payload))
 	if err != nil {
@@ -99,6 +104,8 @@ func (p *Producer) Post(ctx context.Context, payload []byte) error {
 			response.Status, response.Header.Get("Content-Type"), checksum, got[:n])
 	}
 
-	log.Debug().Str("status", response.Status).Hex("checksum", checksum[:]).Msg("Got a valid response from server")
+	if debug {
+		slog.DebugContext(ctx, "Got a valid response from server", "status", response.Status, "checksum", hex.EncodeToString(checksum[:]))
+	}
 	return nil
 }

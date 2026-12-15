@@ -2,11 +2,10 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
-
-	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/log"
 )
 
 func NewServer(address string, handler http.Handler) *http.Server {
@@ -22,19 +21,19 @@ func NewServer(address string, handler http.Handler) *http.Server {
 }
 
 func main() {
-	zerolog.TimeFieldFormat = time.RFC3339Nano
+	setupLogging(os.Stderr)
 
 	var config = NewConfig()
-	zerolog.SetGlobalLevel(config.LogLevel)
-	log.Debug().Any("config", config).Msg("")
+	logLevel.Set(config.LogLevel)
+	slog.Debug("Configuration", "config", config)
 
 	producer := NewProducer(config)
 	for range config.Workers {
 		go producer.Run(context.Background())
 	}
-	log.Info().Str("consumer", config.Consumer).Int("workers", config.Workers).Int("primeBits", config.PrimeBits).Msg("Producing")
+	slog.Info("Producing", "consumer", config.Consumer, "workers", config.Workers, "primeBits", config.PrimeBits)
 
 	metricsServer := NewServer(config.MetricsAddress, MetricsMux(config.EnablePprof))
 	err := metricsServer.ListenAndServe()
-	log.Fatal().Err(err).Str("address", config.MetricsAddress).Msg("Could not expose Prometheus metrics")
+	fatal("Could not expose Prometheus metrics", "address", config.MetricsAddress, "error", err)
 }

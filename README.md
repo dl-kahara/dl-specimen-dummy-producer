@@ -50,7 +50,8 @@ PRIMEBITS=4096 \
     go run .
 ```
 
-`LOG_LEVEL=debug` logs every payload sent. `ENABLE_PPROF=true` exposes
+Logs are JSON lines on standard error, written with [log/slog](https://pkg.go.dev/log/slog).
+`LOG_LEVEL` is one of `debug`, `info`, `warn` or `error`; `debug` logs every payload sent. `ENABLE_PPROF=true` exposes
 [pprof](https://pkg.go.dev/net/http/pprof) at `/debug/pprof/` on `METRICS_ADDRESS`.
 
 ## Benchmarking

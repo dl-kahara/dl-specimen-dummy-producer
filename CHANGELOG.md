@@ -23,6 +23,8 @@ request path itself is unchanged at about 130 µs, mostly loopback HTTP, and all
 - Read, write and idle timeouts on the metrics server.
 - Tests for checksum verification, timeouts, payload format, configuration and metrics routing, and a
   `BenchmarkProduce` benchmark.
+- [gosec](https://github.com/securego/gosec) security scan (v2.30.0, test files included) as its own CI job, `gosec`, which
+  the `test` job depends on.
 - Helm chart (0.2.0): `producer.workers` and `producer.requestTimeout`, default resource requests and limits,
   `GOMEMLIMIT`, and `logLevel`, `enablePprof`, `goMemLimit` and `extraEnv` values.
 

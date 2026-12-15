@@ -59,3 +59,11 @@ Logs are JSON lines on standard error, written with [log/slog](https://pkg.go.de
 ```console
 go test -run '^$' -bench . -benchmem .
 ```
+
+## Security scanning
+
+CI scans the code with [gosec](https://github.com/securego/gosec); to run the same scan locally:
+
+```console
+go run github.com/securego/gosec/v2/cmd/gosec@v2.30.0 -tests ./...
+```

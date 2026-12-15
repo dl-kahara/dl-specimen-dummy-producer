@@ -92,8 +92,9 @@ func (p *Producer) Post(ctx context.Context, payload []byte) error {
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return fmt.Errorf("read response body: %w", err)
 	}
-	// Drain what is left, so that the connection can be reused.
-	io.Copy(io.Discard, io.LimitReader(response.Body, maxDrainBytes))
+	// Drain what is left, so that the connection can be reused. A failure
+	// here only means the connection is not reused, so it is ignored.
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxDrainBytes))
 
 	requestsProduced.Inc()
 	bytesProduced.Add(float64(len(payload)))

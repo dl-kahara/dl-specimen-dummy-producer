@@ -11,9 +11,24 @@ env:
   PLATFORMS_QEMU: amd64,arm64
   PLATFORMS_DOCKER: linux/amd64,linux/arm64
   REGISTRY: ghcr.io
+  GOSEC_VERSION: v2.30.0
 
 jobs:
+  gosec:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.27'
+      - name: Security scan
+        # Built with the Go version set up above, so that it understands
+        # this module's Go version.
+        run: go run github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION} -tests ./...
+
   test:
+    needs: gosec
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

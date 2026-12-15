@@ -1,11 +1,12 @@
 package main
 
 import (
+	"net/http"
+	"net/http/pprof"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/rs/zerolog/log"
-	"net/http"
 )
 
 const (
@@ -14,27 +15,35 @@ const (
 )
 
 var (
-	requests_produced *prometheus.CounterVec
-	bytes_produced    *prometheus.CounterVec
-)
-
-func SetupMetrics() {
-	requests_produced = promauto.NewCounterVec(prometheus.CounterOpts{
+	requestsProduced = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: MetricsNamespace,
 		Subsystem: MetricsSubsystem,
 		Name:      "requests_total",
-	}, []string{})
+	})
 
-	bytes_produced = promauto.NewCounterVec(prometheus.CounterOpts{
+	bytesProduced = promauto.NewCounter(prometheus.CounterOpts{
 		Namespace: MetricsNamespace,
 		Subsystem: MetricsSubsystem,
 		Name:      "bytes_total",
-	}, []string{})
-}
+	})
+)
 
-func Metrics(address string) {
-	http.Handle("/metrics", promhttp.Handler())
-	if err := http.ListenAndServe(address, nil); err != nil {
-		log.Fatal().Err(err).Str("address", address).Msg("Could not expose Prometheus metrics")
+// MetricsMux serves Prometheus metrics, a cheap health check for probes and,
+// optionally, the pprof profiling endpoints.
+func MetricsMux(enablePprof bool) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", promhttp.Handler())
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	if enablePprof {
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	}
+
+	return mux
 }

@@ -38,13 +38,32 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             - name: PRIMEBITS
-              value: '{{ .Values.producer.primebits }}'
+              value: {{ .Values.producer.primebits | quote }}
             - name: CONSUMER
-              value: '{{ .Values.producer.consumer }}'
+              value: {{ .Values.producer.consumer | quote }}
+            - name: WORKERS
+              value: {{ .Values.producer.workers | quote }}
+            {{- with .Values.producer.requestTimeout }}
+            - name: REQUEST_TIMEOUT
+              value: {{ . | quote }}
+            {{- end }}
+            - name: METRICS_ADDRESS
+              value: ":{{ .Values.service.metricsPort }}"
+            - name: LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            {{- if .Values.enablePprof }}
+            - name: ENABLE_PPROF
+              value: "true"
+            {{- end }}
+            {{- with .Values.goMemLimit }}
+            # Soft memory limit for the Go GC; keep it below limits.memory.
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           ports:
-            - name: http
-              containerPort: {{ .Values.service.port }}
-              protocol: TCP
             - name: metrics
               containerPort: {{ .Values.service.metricsPort }}
               protocol: TCP

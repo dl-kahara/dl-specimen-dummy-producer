@@ -2,51 +2,110 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
-	"github.com/rs/zerolog/log"
-	"golang.org/x/net/context"
-	"golang.org/x/net/context/ctxhttp"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
-	"time"
 )
 
-func produce(config Config) {
-	for {
-		post(config)
+// At most this much of an unexpected response body is read, so that a
+// misbehaving consumer cannot make the producer buffer it all.
+const maxDrainBytes = 64 << 10 // 64 KiB
+
+// Producer POSTs payloads to a consumer and verifies their checksums.
+type Producer struct {
+	client    *http.Client
+	consumer  string
+	primeBits int
+}
+
+func NewProducer(config *Config) *Producer {
+	// Keep one idle connection per worker, instead of the default two, so
+	// that every worker can reuse its connection to the consumer.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = config.Workers
+
+	return &Producer{
+		client: &http.Client{
+			Transport: transport,
+			Timeout:   config.RequestTimeout,
+		},
+		consumer:  config.Consumer,
+		primeBits: config.PrimeBits,
 	}
 }
 
-func post(config Config) []byte {
-	var (
-		err      error
-		response *http.Response
-		body     []byte
-	)
+// Run generates and POSTs payloads until ctx is done, and stops the program
+// on the first failure.
+func (p *Producer) Run(ctx context.Context) {
+	var payload []byte
+	for ctx.Err() == nil {
+		var err error
+		if payload, err = p.ProduceOne(ctx, payload[:0]); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			fatal("Failed to produce, giving up", "error", err)
+		}
+	}
+}
 
-	payload := GeneratePayload(config.PrimeBits)
-	log.Debug().Bytes("payload", payload).Msg("POSTing payload")
+// ProduceOne generates a payload into buf, POSTs it and verifies the response.
+// It returns buf, possibly grown, for reuse.
+func (p *Producer) ProduceOne(ctx context.Context, buf []byte) ([]byte, error) {
+	payload, err := AppendPayload(buf, p.primeBits)
+	if err != nil {
+		return payload, fmt.Errorf("generate payload: %w", err)
+	}
+	return payload, p.Post(ctx, payload)
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if response, err = ctxhttp.Post(ctx, nil, config.Consumer, "application/json", bytes.NewReader(payload)); err != nil {
-		log.Fatal().Err(err).Msg("Failed to POST payload")
+// Post sends payload to the consumer and checks that the response body is its
+// raw SHA256 checksum.
+func (p *Producer) Post(ctx context.Context, payload []byte) error {
+	// Checked up front, so that the attributes are not built when unused.
+	debug := slog.Default().Enabled(ctx, slog.LevelDebug)
+	if debug {
+		slog.DebugContext(ctx, "POSTing payload", "payload", json.RawMessage(payload))
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.consumer, bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	response, err := p.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("POST payload: %w", err)
 	}
 	defer response.Body.Close()
 
-	if body, err = io.ReadAll(response.Body); err != nil {
-		log.Fatal().Err(err).Msg("Failed to read response body")
+	// One byte more than a checksum, to tell an exact match from a longer body.
+	var got [sha256.Size + 1]byte
+	n, err := io.ReadFull(response.Body, got[:])
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("read response body: %w", err)
 	}
+	// Drain what is left, so that the connection can be reused.
+	io.Copy(io.Discard, io.LimitReader(response.Body, maxDrainBytes))
 
-	bytes_produced.WithLabelValues().Add(float64(len(payload)))
-	requests_produced.WithLabelValues().Inc()
+	requestsProduced.Inc()
+	bytesProduced.Add(float64(len(payload)))
 
 	checksum := sha256.Sum256(payload)
-	if bytes.Compare(body, checksum[:]) != 0 {
-		log.Fatal().Str("status", response.Status).Any("headers", response.Header).Any("expected", checksum[:]).Any("got", body).Msg("Got an unexpected response from server, giving up")
-	} else {
-		log.Debug().Str("status", response.Status).Any("headers", response.Header).Any("expected", checksum[:]).Any("got", body).Msg("Got a valid response from server")
+	if !bytes.Equal(got[:n], checksum[:]) {
+		return fmt.Errorf("unexpected response %q (Content-Type %q): expected %x, got %x",
+			response.Status, response.Header.Get("Content-Type"), checksum, got[:n])
 	}
 
-	return body
+	if debug {
+		slog.DebugContext(ctx, "Got a valid response from server", "status", response.Status, "checksum", hex.EncodeToString(checksum[:]))
+	}
+	return nil
 }

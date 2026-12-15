@@ -11,8 +11,15 @@ image:
   tag: latest
 
 producer:
-  primebits: '2048'
+  # Size of the random prime in each payload. Generating one takes about
+  # 0.5 s of CPU at 2048 bits and 8 s at 4096 bits.
+  primebits: 2048
   consumer: http://dummy-consumer:8080
+  # Number of concurrent request loops. Each keeps up to one CPU core busy, so
+  # raise resources.limits.cpu along with it.
+  workers: 1
+  # Per-request timeout as a Go duration; empty uses the default (1s).
+  requestTimeout: ""
 
 imagePullSecrets: []
 nameOverride: ""
@@ -43,9 +50,9 @@ securityContext: {}
   # runAsNonRoot: true
   # runAsUser: 1000
 
+# The producer serves only metrics and /healthz; it has no other HTTP port.
 service:
   type: ClusterIP
-  port: 8080
   metricsPort: 9108
 
 ingress:
@@ -64,26 +71,37 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+# Requests are needed for the HorizontalPodAutoscaler to compute CPU
+# utilization. The Go runtime sizes GOMAXPROCS from the CPU limit by itself.
+resources:
+  requests:
+    cpu: 100m
+    memory: 32Mi
+  limits:
+    cpu: "1"
+    memory: 64Mi
+
+# Soft memory limit for the Go runtime (GOMEMLIMIT). Keep it roughly 10%
+# below resources.limits.memory; set to "" to disable.
+goMemLimit: 57MiB
+
+# Log level: trace, debug, info, warn, error. Debug logs every payload.
+logLevel: info
+
+# Expose /debug/pprof/ on the metrics port.
+enablePprof: false
+
+# Additional environment variables for the container.
+extraEnv: []
 
 livenessProbe:
   httpGet:
-    path: /metrics
-    port: 9108
+    path: /healthz
+    port: metrics
 readinessProbe:
   httpGet:
-    path: /metrics
-    port: 9108
+    path: /healthz
+    port: metrics
 
 autoscaling:
   enabled: false

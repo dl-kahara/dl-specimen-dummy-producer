@@ -21,10 +21,15 @@ PHTZ7JEXHlJKCRz33UXzz+nslt77jK5o3VDbtxIaq6s=
 ```
 
 All exceptional situations lead to program termination. This includes not being able to
-connect to, or not receiving the correct SHA256 back from the endpoint.
+connect to, or not receiving the correct SHA256 back from the endpoint within `REQUEST_TIMEOUT`.
+
+Generating the prime takes almost all of the time: about 0.5 s of CPU at 2048 bits and 8 s
+at 4096 bits (Apple M3). `WORKERS` sets how many request loops run concurrently; each can
+keep one CPU core busy.
 
 Following Prometheus-formatted counters (in addition to Golang's builtin metrics) are
-exposed on `METRICS_ADDRESS`:
+exposed on `METRICS_ADDRESS` at `/metrics`, next to a `/healthz` endpoint for liveness and
+readiness probes:
 
 ```
 datalounges_producer_requests_total
@@ -38,5 +43,18 @@ datalounges_producer_bytes_total
 PRIMEBITS=4096 \
     CONSUMER=http://localhost:8080 \
     METRICS_ADDRESS=:9108 \
+    WORKERS=1 \
+    REQUEST_TIMEOUT=1s \
+    LOG_LEVEL=info \
+    ENABLE_PPROF=false \
     go run .
+```
+
+`LOG_LEVEL=debug` logs every payload sent. `ENABLE_PPROF=true` exposes
+[pprof](https://pkg.go.dev/net/http/pprof) at `/debug/pprof/` on `METRICS_ADDRESS`.
+
+## Benchmarking
+
+```console
+go test -run '^$' -bench . -benchmem .
 ```

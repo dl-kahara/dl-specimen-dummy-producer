@@ -39,7 +39,9 @@ func newConsumer(t testing.TB, handler http.HandlerFunc) (*httptest.Server, *ato
 			checksum := sha256.Sum256(body)
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.WriteHeader(http.StatusCreated)
-			w.Write(checksum[:])
+			if _, err := w.Write(checksum[:]); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		}
 	}
 	server := httptest.NewUnstartedServer(handler)
@@ -93,7 +95,9 @@ func TestPostRejectsBadResponses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			server, _ := newConsumer(t, func(w http.ResponseWriter, r *http.Request) {
 				payload, _ := io.ReadAll(r.Body)
-				w.Write(tt.body(payload))
+				if _, err := w.Write(tt.body(payload)); err != nil {
+					t.Errorf("write response: %v", err)
+				}
 			})
 			if err := newProducer(server.URL, 64).Post(context.Background(), []byte(`{}`)); err == nil {
 				t.Fatal("Post succeeded, want an error")
